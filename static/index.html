@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -8,26 +8,26 @@
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
-<header><div class="nav"><a class="brand" href="/"><span class="mark" aria-hidden="true">▤</span> Ledgerline</a><nav aria-label="Workspace"><a href="#workspace">Workspace</a><a href="#history">Run history</a><a href="#orders">Purchase orders</a></nav><span class="workspace-label">AP operations / Demo workspace</span></div></header>
+<header><div class="nav"><a class="brand" href="/"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span> Ledgerline</a><nav aria-label="Workspace"><a href="#workspace">Workspace</a><a href="#history">Run history</a><a href="#orders">Purchase orders</a></nav><span class="workspace-label">Accounts payable <b>AP</b></span></div></header>
 <main id="workspace">
-<div class="title"><div><h1>Invoice operations</h1><p>Process vendor invoices against your purchase order ledger.</p></div><button id="new" class="primary">+ New invoice</button></div>
+<div class="title"><div><h1>Invoice workspace</h1><p>Match invoices to purchase orders and review exceptions.</p></div><button id="new" class="primary">Upload PDF</button></div>
 <section class="metrics" aria-label="Processing summary">
 <div><span>Total runs</span><strong id="count">0</strong></div><div><span>Approved</span><strong id="approved">0</strong></div><div><span>Needs review</span><strong id="review">0</strong></div><div><span>Approved value</span><strong id="value">$0.00</strong></div>
 </section>
 <div class="workgrid">
-<section class="panel intake"><div class="panel-head"><h2>Invoice intake</h2><span class="muted">PDF only</span></div>
-<label class="drop" id="drop" for="file"><span class="filemark" aria-hidden="true">↥</span><b>Drop an invoice here</b><span>or browse files · up to 12 MB</span><input id="file" type="file" accept=".pdf,application/pdf"></label>
-<div id="selection" class="selection">No invoice selected</div>
+<section class="panel intake"><div class="panel-head"><h2>New invoice</h2><span class="muted"></span></div>
+<label class="drop" id="drop" for="file"><span class="filemark" aria-hidden="true"><i></i></span><b>Drop a PDF or browse files</b><span>Up to 12 MB · Use sample data in this shared demo</span><input id="file" type="file" accept=".pdf,application/pdf"></label>
+<h3>Sample invoices</h3><div id="samples"></div><div id="selection" class="selection">No invoice selected</div>
 <button id="run" class="primary wide" disabled>Process invoice <span>→</span></button>
 <div id="error" role="alert" class="error"></div>
-<h3>Demo invoices</h3><div id="samples"></div></section>
-<section class="panel live"><div class="panel-head"><div><h2>Live processing</h2><p id="runlabel" class="muted">Choose an invoice to begin.</p></div><span id="runstatus" class="pill neutral">Ready</span></div>
-<ol id="stages" class="stages"></ol>
-<div id="decision" class="decision"><span class="muted">Decision output</span><h2>Awaiting invoice</h2><p>The decision and supporting evidence appear here after each run.</p></div>
+</section>
+<section class="panel live"><div class="panel-head"><div><h2>Processing timeline</h2><p id="runlabel" class="muted">Ready for a new run</p></div><span id="runstatus" class="pill neutral">Ready</span></div>
+<div class="split"><div id="preview" class="preview"></div><ol id="stages" class="stages"></ol></div>
+<div id="decision" aria-live="polite" class="decision"><span class="muted">Decision output</span><h2>Awaiting invoice</h2><p>Select an invoice to begin.</p></div>
 <div id="details"></div>
 </section>
 </div>
-<section class="panel history" id="history"><div class="panel-head"><div><h2>Run history</h2><p class="muted">All processed invoices and their decisions.</p></div><select id="filter" aria-label="Filter runs"><option value="">All decisions</option><option>Approved</option><option>Review</option><option>Rejected</option></select></div>
+<section class="panel history" id="history"><div class="panel-head"><div><h2>Run history</h2><p class="muted">Select a run to inspect its evidence.</p></div><select id="filter" aria-label="Filter runs"><option value="">All decisions</option><option>Approved</option><option>Review</option><option>Rejected</option></select></div>
 <div class="table-wrap"><table><thead><tr><th>Invoice / file</th><th>Vendor</th><th>Purchase order</th><th class="number">Amount</th><th>Decision</th><th>Processed</th><th></th></tr></thead><tbody id="historyrows"></tbody></table></div>
 </section>
 <section class="panel" id="orders"><div class="panel-head"><div><h2>Purchase order ledger</h2><p class="muted">Approved invoices reserve the available PO balance.</p></div><a href="/api/orders" target="_blank">View data ↗</a></div><div class="table-wrap"><table><thead><tr><th>PO reference</th><th>Vendor</th><th>Approved vendor</th><th class="number">PO value</th><th class="number">Reserved</th><th class="number">Available</th></tr></thead><tbody id="orderrows"></tbody></table></div></section>
