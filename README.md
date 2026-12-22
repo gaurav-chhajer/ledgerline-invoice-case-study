@@ -50,3 +50,6 @@ The submission requires a public hosting URL and a screen recording of the candi
 https://abroad-manual-lessons-care.trycloudflare.com
 
 This is a Cloudflare Quick Tunnel to the running local Flask app on port 5050. The URL is public while both the local server and tunnel remain running. If the tunnel stops, launch it again with `.tools/cloudflared.exe tunnel --url http://127.0.0.1:5050 --protocol http2 --no-autoupdate` and use the new URL printed by Cloudflare.
+
+## Render cloud deployment
+The repository root includes `render.yaml`, which provisions a Docker-based free Render web service and a free Render Postgres database. Push this repository to GitHub, GitLab, or Bitbucket, then create a Render Blueprint using that repository. The database connection is injected by Render; local development continues to use SQLite. The free web service may take about a minute to wake after inactivity, and the free Postgres database expires after 30 days. For a longer-lived installation choose an appropriate paid database plan before expiry.
