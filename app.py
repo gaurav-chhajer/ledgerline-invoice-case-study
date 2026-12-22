@@ -185,7 +185,7 @@ def get_orders():
     with connect() as conn:
         result = []
         for order in orders():
-            used = execute(conn, "SELECT COALESCE(SUM(cents),0) FROM runs WHERE po=? AND status='Approved'", (order["po_id"],)).fetchone()[0]
+            used = int(execute(conn, "SELECT COALESCE(SUM(cents),0) FROM runs WHERE po=? AND status='Approved'", (order["po_id"],)).fetchone()[0])
             result.append({**order, "amount": cents(order["amount"]), "used": used})
     return jsonify(result)
 
@@ -285,7 +285,7 @@ def process(data, filename):
                 {"rule": "Currency match", "passed": currency_ok, "detail": match["currency"]},
             ])
             budget = cents(match["amount"])
-            used = execute(conn, "SELECT COALESCE(SUM(cents),0) FROM runs WHERE po=? AND status='Approved'", (match["po_id"],)).fetchone()[0]
+            used = int(execute(conn, "SELECT COALESCE(SUM(cents),0) FROM runs WHERE po=? AND status='Approved'", (match["po_id"],)).fetchone()[0])
             remaining = budget - used
             tolerance = min(budget // 100, 2500)
             total = fields.get("total")
@@ -325,6 +325,7 @@ def process(data, filename):
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=int(os.environ.get("PORT", 5050)), threaded=True)
+
 
 
 
