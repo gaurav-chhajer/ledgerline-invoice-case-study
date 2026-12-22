@@ -1,0 +1,4 @@
+﻿Flask>=2.3,<4
+PyMuPDF>=1.24,<2
+gunicorn>=22,<24; platform_system != "Windows"
+psycopg[binary]>=3.2,<4

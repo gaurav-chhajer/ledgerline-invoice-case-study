@@ -1,0 +1,6 @@
+﻿po_id,vendor,currency,amount,approved
+PO-1042,Northstar Office Supply,USD,1250.00,true
+PO-1078,Harbor Industrial,USD,3000.00,true
+PO-1091,Atlas IT Services,USD,2400.00,true
+PO-1120,Cedar Logistics,USD,850.00,true
+PO-1190,Unverified Trading,USD,950.00,false
