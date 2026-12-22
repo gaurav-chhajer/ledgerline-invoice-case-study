@@ -93,3 +93,13 @@ tbody tr:hover{background:#f6f9ff}
  .stage{min-height:50px;padding:5px 0}
  .decision{padding:12px}
 }
+.title-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.secondary{background:white;border:1px solid var(--border);color:var(--text);font:inherit;font-weight:600;padding:12px 16px;border-radius:8px;cursor:pointer}
+.secondary:hover{background:#eaf0f8}
+.review-form{background:#f1f5fb;border:1px solid var(--border);border-radius:9px;padding:16px;margin:18px 0;display:grid;gap:12px}
+.review-form h3{margin:0}
+.review-form label{display:grid;gap:5px;color:var(--muted);font-size:13px}
+.review-form select,.review-form textarea{width:100%;font:inherit;border:1px solid var(--border);background:white;border-radius:6px;padding:10px;color:var(--text)}
+.review-form textarea{min-height:80px;resize:vertical}
+.review-form .primary{justify-self:start}
+.review-form p{margin:0;color:#b42318}

@@ -10,13 +10,13 @@
 <body>
 <header><div class="nav"><a class="brand" href="/"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span> Ledgerline</a><nav aria-label="Workspace"><a href="#workspace">Workspace</a><a href="#history">Run history</a><a href="#orders">Purchase orders</a></nav><span class="workspace-label">Accounts payable <b>AP</b></span></div></header>
 <main id="workspace">
-<div class="title"><div><h1>Invoice workspace</h1><p>Match invoices to purchase orders and review exceptions.</p></div><button id="new" class="primary">Upload PDF</button></div>
+<div class="title"><div><h1>Invoice workspace</h1><p>Match invoices to purchase orders and review exceptions.</p></div><div class="title-actions"><button id="reset" class="secondary">New demo session</button><button id="new" class="primary">Upload PDF</button></div></div>
 <section class="metrics" aria-label="Processing summary">
 <div><span>Total runs</span><strong id="count">0</strong></div><div><span>Approved</span><strong id="approved">0</strong></div><div><span>Needs review</span><strong id="review">0</strong></div><div><span>Approved value</span><strong id="value">$0.00</strong></div>
 </section>
 <div class="workgrid">
 <section class="panel intake"><div class="panel-head"><h2>New invoice</h2><span class="muted"></span></div>
-<label class="drop" id="drop" for="file"><span class="filemark" aria-hidden="true"><i></i></span><b>Drop a PDF or browse files</b><span>Up to 12 MB · Use sample data in this shared demo</span><input id="file" type="file" accept=".pdf,application/pdf"></label>
+<label class="drop" id="drop" for="file"><span class="filemark" aria-hidden="true"><i></i></span><b>Drop a PDF or browse files</b><span>Up to 12 MB · Use synthetic documents only</span><input id="file" type="file" accept=".pdf,application/pdf"></label>
 <h3>Sample invoices</h3><div id="samples"></div><div id="selection" class="selection">No invoice selected</div>
 <button id="run" class="primary wide" disabled>Process invoice <span>→</span></button>
 <div id="error" role="alert" class="error"></div>

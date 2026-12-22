@@ -1,4 +1,4 @@
-﻿from contextlib import contextmanager
+from contextlib import contextmanager
 import csv
 import hashlib
 import io
@@ -13,12 +13,30 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import pymupdf
-from flask import Flask, Response, jsonify, request, send_from_directory, stream_with_context
+from flask import Flask, Response, g, jsonify, request, send_from_directory, stream_with_context
+from invoice_ml import candidates
 
 ROOT = Path(__file__).parent
 DB = Path(os.environ.get("INVOICE_DB", ROOT / "data" / "runs.sqlite3"))
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 12 * 1024 * 1024
+
+@app.before_request
+def select_workspace():
+    cookie = request.cookies.get("ledgerline_workspace", "")
+    g.workspace = cookie if re.fullmatch(r"[a-f0-9]{32}", cookie) else uuid.uuid4().hex
+
+@app.after_request
+def workspace_cookie(response):
+    if request.cookies.get("ledgerline_workspace") != g.workspace:
+        response.set_cookie("ledgerline_workspace", g.workspace, httponly=True, samesite="Lax",
+                            secure=request.is_secure, max_age=60*60*24*30)
+    return response
+
+@app.post("/api/workspace/reset")
+def reset_workspace():
+    g.workspace = uuid.uuid4().hex
+    return jsonify(ok=True)
 
 STAGES = ["Receive PDF", "Extract text", "Validate fields", "Match purchase order", "Apply controls", "Record decision"]
 SAMPLES = {
@@ -27,6 +45,7 @@ SAMPLES = {
     "overrun.pdf": ["Cumulative overrun", "Run after partial billing"],
     "missing.pdf": ["Missing invoice number", "Critical field missing"],
     "variance.pdf": ["Amount discrepancy", "Above PO tolerance"],
+    "unfamiliar.pdf": ["Unfamiliar labels", "ML extraction and human verification"],
 }
 
 
@@ -50,6 +69,10 @@ def connect():
                 # Protect concurrent first requests while initializing the table.
                 conn.execute("SELECT pg_advisory_xact_lock(7391042)")
             conn.execute("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, created TEXT, status TEXT, vendor TEXT, invoice TEXT, po TEXT, cents BIGINT, fingerprint TEXT, payload TEXT)")
+            if database_url:
+                conn.execute("ALTER TABLE runs ADD COLUMN IF NOT EXISTS workspace TEXT NOT NULL DEFAULT 'legacy'")
+            elif "workspace" not in [row[1] for row in conn.execute("PRAGMA table_info(runs)")]:
+                conn.execute("ALTER TABLE runs ADD COLUMN workspace TEXT NOT NULL DEFAULT 'legacy'")
             conn.commit()
             yield conn
     finally:
@@ -111,6 +134,21 @@ def parse(text):
         "tax": amount("tax|sales tax|vat|gst"),
         "total": amount("grand total|invoice total|total due|amount due|total"),
     }
+
+
+def assisted_parse(text):
+    fields = parse(text)
+    evidence = []
+    for key, value, confidence, source in candidates(text):
+        if fields.get(key) is not None:
+            continue
+        if key in ("subtotal", "tax", "total"):
+            if not re.fullmatch(r"\$?\s*[\d,]+(?:\.\d{1,2})?", value):
+                continue
+            value = cents(value)
+        fields[key] = value
+        evidence.append({"field": key, "value": value, "confidence": confidence, "source": source})
+    return fields, evidence
 
 
 def validation(fields):
@@ -185,7 +223,7 @@ def get_orders():
     with connect() as conn:
         result = []
         for order in orders():
-            used = int(execute(conn, "SELECT COALESCE(SUM(cents),0) FROM runs WHERE po=? AND status='Approved'", (order["po_id"],)).fetchone()[0])
+            used = int(execute(conn, "SELECT COALESCE(SUM(cents),0) FROM runs WHERE po=? AND status='Approved' AND workspace=?", (order["po_id"], g.workspace)).fetchone()[0])
             result.append({**order, "amount": cents(order["amount"]), "used": used})
     return jsonify(result)
 
@@ -193,8 +231,45 @@ def get_orders():
 @app.get("/api/runs")
 def get_runs():
     with connect() as conn:
-        rows = conn.execute("SELECT payload FROM runs ORDER BY created DESC").fetchall()
+        rows = execute(conn, "SELECT payload FROM runs WHERE workspace=? ORDER BY created DESC", (g.workspace,)).fetchall()
     return jsonify([json.loads(row[0]) for row in rows])
+
+
+@app.post("/api/runs/<run_id>/review")
+def review_run(run_id):
+    data = request.get_json(silent=True) or {}
+    action = data.get("action")
+    note = str(data.get("note") or "").strip()
+    if action not in ("reject", "correction", "verify") or not 1 <= len(note) <= 1000:
+        return jsonify(error="Select an action and enter a note (1–1000 characters)."), 400
+    with connect() as conn:
+        lock_reservations(conn)
+        row = execute(conn, "SELECT payload FROM runs WHERE id=? AND workspace=? AND status='Review'",
+                      (run_id, g.workspace)).fetchone()
+        if not row:
+            return jsonify(error="Review is no longer pending."), 409
+        result = json.loads(row[0])
+        if action == "verify":
+            if not result.get("comparison") or not result.get("extraction_evidence") or any(not check["passed"] for check in result["checks"]) or result["reason"] != "ML-assisted fields require human verification before approval.":
+                return jsonify(error="Verification cannot override failed procurement controls."), 409
+            comparison = result["comparison"]
+            used = int(execute(conn, "SELECT COALESCE(SUM(cents),0) FROM runs WHERE workspace=? AND po=? AND status='Approved'", (g.workspace, comparison["po"])).fetchone()[0])
+            fields = result["fields"]
+            duplicate = execute(conn, "SELECT id FROM runs WHERE workspace=? AND status='Approved' AND vendor=? AND invoice=?", (g.workspace, normalize(fields["vendor"]), normalize(fields["invoice"]))).fetchone()
+            remaining = comparison["budget"] - used
+            total = fields["total"]
+            fits = remaining > 0 and (0 < total <= remaining if comparison["partial"] else abs(total-remaining) <= comparison["tolerance"])
+            if duplicate or not fits:
+                return jsonify(error="Duplicate or changed PO balance. Reprocess the invoice."), 409
+            result["status"] = "Approved"
+            result["reason"] = "Reviewer verified extracted fields; procurement controls passed."
+        elif action == "reject":
+            result["status"] = "Rejected"
+            result["reason"] = "Rejected by reviewer: " + note
+        result.setdefault("reviews", []).append({"action": action, "note": note, "at": now()})
+        execute(conn, "UPDATE runs SET status=?, payload=? WHERE id=? AND workspace=?",
+                (result["status"], json.dumps(result), run_id, g.workspace))
+    return jsonify(result)
 
 
 @app.post("/api/run")
@@ -220,6 +295,7 @@ def process(data, filename):
     fingerprint = hashlib.sha256(data).hexdigest()
     events = []
     fields = {}
+    extraction_evidence = []
     match = None
     raw = ""
     checks = []
@@ -238,7 +314,9 @@ def process(data, filename):
     yield stage(1, "running", "Reading PDF text and checking for scanned pages")
     try:
         raw, method, pages = extract(data)
-        fields = parse(raw)
+        fields, extraction_evidence = assisted_parse(raw)
+        if extraction_evidence:
+            method += " + ML label matching"
         yield stage(1, "done", f"{pages} page(s) · {method} · {len(raw.strip())} characters")
     except Exception as exc:
         reason = "Document could not be read. Please provide an unlocked, valid PDF."
@@ -252,6 +330,8 @@ def process(data, filename):
             reason = " ".join(issues)
     elif not reason:
         reason = "No invoice fields could be extracted."
+    if extraction_evidence and not reason:
+        reason = "ML-assisted fields require human verification before approval."
     if "OCR unavailable" in method:
         reason = "Scanned page requires OCR or a readable text PDF."
     yield stage(2, "attention" if reason else "done", reason or "Required fields and arithmetic checked")
@@ -270,8 +350,8 @@ def process(data, filename):
     with connect() as conn:
         lock_reservations(conn)
         duplicate = execute(conn,
-            "SELECT id FROM runs WHERE status='Approved' AND (fingerprint=? OR (vendor=? AND invoice=?)) LIMIT 1",
-            (fingerprint, normalize(fields.get("vendor")), normalize(fields.get("invoice")))).fetchone()
+            "SELECT id FROM runs WHERE status='Approved' AND workspace=? AND (fingerprint=? OR (vendor=? AND invoice=?)) LIMIT 1",
+            (g.workspace, fingerprint, normalize(fields.get("vendor")), normalize(fields.get("invoice")))).fetchone()
         checks.append({"rule": "Duplicate detection", "passed": not duplicate,
                        "detail": f"Already approved in run {duplicate[0]}." if duplicate else "No approved duplicate found."})
         comparison = None
@@ -285,7 +365,7 @@ def process(data, filename):
                 {"rule": "Currency match", "passed": currency_ok, "detail": match["currency"]},
             ])
             budget = cents(match["amount"])
-            used = int(execute(conn, "SELECT COALESCE(SUM(cents),0) FROM runs WHERE po=? AND status='Approved'", (match["po_id"],)).fetchone()[0])
+            used = int(execute(conn, "SELECT COALESCE(SUM(cents),0) FROM runs WHERE po=? AND status='Approved' AND workspace=?", (match["po_id"], g.workspace)).fetchone()[0])
             remaining = budget - used
             tolerance = min(budget // 100, 2500)
             total = fields.get("total")
@@ -313,10 +393,10 @@ def process(data, filename):
         events.append({"index": 5, "stage": STAGES[5], "state": "done", "detail": "Decision and audit evidence persisted", "at": now()})
         result = {"id": run_id, "created": created, "filename": filename, "status": status, "reason": reason,
                   "fields": fields, "comparison": comparison, "checks": checks, "events": events, "text": raw[:40000],
-                  "method": method, "duration": round(time.perf_counter() - started, 3)}
-        execute(conn, "INSERT INTO runs VALUES (?,?,?,?,?,?,?,?,?)",
+                  "method": method, "extraction_evidence": extraction_evidence, "duration": round(time.perf_counter() - started, 3)}
+        execute(conn, "INSERT INTO runs (id,created,status,vendor,invoice,po,cents,fingerprint,payload,workspace) VALUES (?,?,?,?,?,?,?,?,?,?)",
                      (run_id, created, status, normalize(fields.get("vendor")), normalize(fields.get("invoice")),
-                      match["po_id"] if match else None, fields.get("total"), fingerprint, json.dumps(result)))
+                      match["po_id"] if match else None, fields.get("total"), fingerprint, json.dumps(result), g.workspace))
         conn.commit()
     yield encode({"type": "stage", **event})
     yield encode({"type": "stage", **events[-1]})

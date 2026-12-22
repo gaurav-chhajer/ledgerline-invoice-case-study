@@ -66,7 +66,18 @@ function showResult(result) {
     const max = Math.max(c.budget,c.used+(c.invoice || 0),1);
     html += '<h3>PO balance comparison</h3><div class="balance" aria-label="Reserved and incoming invoice amounts"><span style="width:'+Math.max(0,c.used/max*100)+'%"></span><span class="incoming" style="width:'+Math.max(0,(c.invoice||0)/max*100)+'%"></span></div><div class="legend"><span>Reserved '+money(c.used)+'</span><span>Incoming '+money(c.invoice)+'</span><span>PO value '+money(c.budget)+'</span><span>Available '+money(c.remaining)+'</span><span>Tolerance '+money(c.tolerance)+'</span></div>';
   }
-  html += '<h3>Decision evidence</h3>'+result.checks.map(c=>'<div class="check"><span class="'+(c.passed?"pass":"fail")+'">'+(c.passed?"✓":"!")+'</span><div><b>'+esc(c.rule)+'</b><p>'+esc(c.detail)+'</p></div></div>').join("");
+  if (result.extraction_evidence?.length) {
+    html += '<h3>ML-assisted extraction</h3>' + result.extraction_evidence.map(e =>
+      '<div class="check"><span class="pill neutral">ML</span><div><b>'+esc(e.field)+' · '+Math.round(e.confidence*100)+'% label similarity</b><p>'+esc(e.source)+'</p></div></div>').join("");
+  }
+  if (result.reviews?.length) {
+    html += '<h3>Reviewer audit log</h3>'+result.reviews.map(r=>'<div class="check"><div><b>'+esc(r.action === "verify" ? "Fields verified" : r.action === "reject" ? "Rejected" : "Correction requested")+'</b><p>'+esc(r.note)+' · '+esc(new Date(r.at).toLocaleString())+'</p></div></div>').join("");
+  }
+  if (result.status === "Review") {
+    const canVerify = result.comparison && result.extraction_evidence?.length && result.checks.every(c=>c.passed) && result.reason === "ML-assisted fields require human verification before approval.";
+    html += '<form id="review-form" class="review-form"><h3>Human review</h3><label>Action<select name="action">'+(canVerify?'<option value="verify">Verify fields and approve</option>':'')+'<option value="correction">Request corrected invoice</option><option value="reject">Reject invoice</option></select></label><label>Reviewer note<textarea name="note" required maxlength="1000" placeholder="Document your decision"></textarea></label><button class="primary" type="submit">Record review</button><p id="review-error" role="alert"></p></form>';
+  }
+  html += '<h3>Decision evidence</h3>' +result.checks.map(c=>'<div class="check"><span class="'+(c.passed?"pass":"fail")+'">'+(c.passed?"✓":"!")+'</span><div><b>'+esc(c.rule)+'</b><p>'+esc(c.detail)+'</p></div></div>').join("");
   html += '<details><summary>Extracted source text</summary><pre>'+esc(result.text || "No text extracted")+'</pre></details><button class="linkbutton" id="download">Download decision JSON ↓</button>';
   $("details").innerHTML = html;
   $("decision").insertAdjacentHTML("beforeend", '<strong>'+money(f.total)+'</strong>');
@@ -76,6 +87,25 @@ function showResult(result) {
     source.textContent = result.text || "No readable text";
     $("preview").prepend(source);
   }
+  const reviewForm = $("review-form");
+  if (reviewForm) reviewForm.onsubmit = async event => {
+    event.preventDefault();
+    if (busy) return;
+    busy = true;
+    const submit = reviewForm.querySelector("button");
+    submit.disabled = true;
+    try {
+      const response = await fetch("/api/runs/"+result.id+"/review", {
+        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(Object.fromEntries(new FormData(reviewForm)))
+      });
+      const updated = await response.json();
+      if (!response.ok) throw Error(updated.error || "Review could not be saved");
+      showResult(updated);
+      await refresh();
+    } catch(error) {
+      $("review-error").textContent = error.message;
+    } finally {busy=false;submit.disabled=false;}
+  };
   $("download").onclick = () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:"application/json"}));
     const a = document.createElement("a"); a.href=url; a.download="decision-"+result.id+".json"; a.click(); URL.revokeObjectURL(url);
@@ -144,6 +174,15 @@ $("drop").ondragover=e=>{e.preventDefault();$("drop").classList.add("drag");};
 $("drop").ondragleave=()=>$("drop").classList.remove("drag");
 $("drop").ondrop=e=>{e.preventDefault();$("drop").classList.remove("drag");if(e.dataTransfer.files.length)choose(e.dataTransfer.files[0].name,e.dataTransfer.files[0]);};
 $("run").onclick=start;
+$("reset").onclick=async ()=>{
+  if (busy) return;
+  busy=true;
+  try {
+    const response=await fetch("/api/workspace/reset", {method:"POST"});
+    if (!response.ok) throw Error("Could not start a new demo session.");
+    location.reload();
+  } catch(error) { $("error").textContent=error.message;busy=false; }
+};
 $("new").onclick=()=>{$("file").click();};
 $("filter").onchange=renderHistory;
 resetStages();
