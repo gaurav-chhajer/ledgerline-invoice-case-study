@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const stages = ["Receive PDF", "Extract text", "Validate fields", "Match purchase order", "Apply controls", "Record decision"];
-const money = v => v == null ? "â€”" : new Intl.NumberFormat("en-US", {style:"currency",currency:"USD"}).format(v/100);
-const esc = v => String(v ?? "â€”").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = v => v == null ? "—" : new Intl.NumberFormat("en-US", {style:"currency",currency:"USD"}).format(v/100);
+const esc = v => String(v ?? "—").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const badge = text => '<span class="pill '+esc(text.toLowerCase())+'">'+esc(text)+'</span>';
 let selected = null, file = null, busy = false, runs = [];
 
@@ -30,7 +30,7 @@ function resetStages() {
 function updateStage(event) {
   const item = $("stage"+event.index);
   item.className = "stage "+event.state;
-  item.querySelector(".dot").textContent = event.state==="done" ? "âœ“" : event.state==="attention" ? "!" : "Â·";
+  item.querySelector(".dot").textContent = event.state==="done" ? "✓" : event.state==="attention" ? "!" : "·";
   item.querySelector("small").textContent = event.detail;
   item.querySelector(".state").textContent = ({done:"Complete",attention:"Attention",running:"Running"})[event.state];
 }
@@ -55,7 +55,7 @@ function showResult(result) {
   document.querySelector(".live").classList.add("finished");
   $("runstatus").className = "pill "+result.status.toLowerCase();
   $("runstatus").textContent = result.status;
-  $("runlabel").textContent = result.filename+" Â· Run "+result.id+" Â· "+result.duration+" s";
+  $("runlabel").textContent = result.filename+" · Run "+result.id+" · "+result.duration+" s";
   $("decision").className = "decision "+result.status.toLowerCase();
   $("decision").innerHTML = '<span class="muted">Decision output</span><h2>'+esc(result.status)+'</h2><p>'+esc(result.reason)+'</p>';
   const f = result.fields, c = result.comparison;
@@ -66,8 +66,8 @@ function showResult(result) {
     const max = Math.max(c.budget,c.used+(c.invoice || 0),1);
     html += '<h3>PO balance comparison</h3><div class="balance" aria-label="Reserved and incoming invoice amounts"><span style="width:'+Math.max(0,c.used/max*100)+'%"></span><span class="incoming" style="width:'+Math.max(0,(c.invoice||0)/max*100)+'%"></span></div><div class="legend"><span>Reserved '+money(c.used)+'</span><span>Incoming '+money(c.invoice)+'</span><span>PO value '+money(c.budget)+'</span><span>Available '+money(c.remaining)+'</span><span>Tolerance '+money(c.tolerance)+'</span></div>';
   }
-  html += '<h3>Decision evidence</h3>'+result.checks.map(c=>'<div class="check"><span class="'+(c.passed?"pass":"fail")+'">'+(c.passed?"âœ“":"!")+'</span><div><b>'+esc(c.rule)+'</b><p>'+esc(c.detail)+'</p></div></div>').join("");
-  html += '<details><summary>Extracted source text</summary><pre>'+esc(result.text || "No text extracted")+'</pre></details><button class="linkbutton" id="download">Download decision JSON â†“</button>';
+  html += '<h3>Decision evidence</h3>'+result.checks.map(c=>'<div class="check"><span class="'+(c.passed?"pass":"fail")+'">'+(c.passed?"✓":"!")+'</span><div><b>'+esc(c.rule)+'</b><p>'+esc(c.detail)+'</p></div></div>').join("");
+  html += '<details><summary>Extracted source text</summary><pre>'+esc(result.text || "No text extracted")+'</pre></details><button class="linkbutton" id="download">Download decision JSON ↓</button>';
   $("details").innerHTML = html;
   $("decision").insertAdjacentHTML("beforeend", '<strong>'+money(f.total)+'</strong>');
   if (!$("preview").querySelector("img")) {
@@ -92,7 +92,7 @@ function openRun(result) {
 function renderHistory() {
   const filter = $("filter").value;
   const rows = runs.filter(r => !filter || r.status===filter);
-  $("historyrows").innerHTML = rows.length ? rows.map(r=>'<tr><td>'+esc(r.fields.invoice||r.filename)+'<small>'+esc(r.filename)+'</small></td><td>'+esc(r.fields.vendor)+'</td><td>'+esc(r.fields.po)+'</td><td class="number">'+money(r.fields.total)+'</td><td>'+badge(r.status)+'</td><td>'+esc(new Date(r.created).toLocaleString([], {dateStyle:"short",timeStyle:"short"}))+'</td><td><button class="linkbutton" data-id="'+r.id+'">View â†’</button></td></tr>').join("") : '<tr><td colspan="7" class="muted">No runs in this view. Process an invoice to get started.</td></tr>';
+  $("historyrows").innerHTML = rows.length ? rows.map(r=>'<tr><td>'+esc(r.fields.invoice||r.filename)+'<small>'+esc(r.filename)+'</small></td><td>'+esc(r.fields.vendor)+'</td><td>'+esc(r.fields.po)+'</td><td class="number">'+money(r.fields.total)+'</td><td>'+badge(r.status)+'</td><td>'+esc(new Date(r.created).toLocaleString([], {dateStyle:"short",timeStyle:"short"}))+'</td><td><button class="linkbutton" data-id="'+r.id+'">View →</button></td></tr>').join("") : '<tr><td colspan="7" class="muted">No runs in this view. Process an invoice to get started.</td></tr>';
   document.querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>openRun(runs.find(r=>r.id===b.dataset.id)));
 }
 async function refresh() {
@@ -111,7 +111,7 @@ async function start() {
   preview(file ? file.name : selected, !file);
   if (innerWidth < 900) document.querySelector(".live").scrollIntoView();
   busy=true; $("run").disabled=true; $("error").textContent=""; $("details").innerHTML=""; resetStages();
-  $("runstatus").className="pill running"; $("runstatus").textContent="Running"; $("runlabel").textContent="Processing invoiceâ€¦";
+  $("runstatus").className="pill running"; $("runstatus").textContent="Running"; $("runlabel").textContent="Processing invoice…";
   $("decision").className="decision"; $("decision").innerHTML='<span class="muted">Decision output</span><h2>Processing</h2><p>Checking invoice against procurement controls.</p>';
   try {
     const form=new FormData(); if(file)form.append("file",file);else form.append("sample",selected);
@@ -121,7 +121,7 @@ async function start() {
     function handle(line) {
       if(!line.trim())return;
       const e=JSON.parse(line);
-      if(e.type==="start") $("runlabel").textContent=e.filename+" Â· Run "+e.id;
+      if(e.type==="start") $("runlabel").textContent=e.filename+" · Run "+e.id;
       if(e.type==="stage")updateStage(e);
       if(e.type==="result"){showResult(e.run);finished=true;}
     }
@@ -148,7 +148,7 @@ $("new").onclick=()=>{$("file").click();};
 $("filter").onchange=renderHistory;
 resetStages();
 fetch("/api/samples").then(r=>r.json()).then(list=>{
-  $("samples").innerHTML=list.map(s=>'<div class="sample" data-name="'+esc(s.file)+'"><button class="linkbutton" data-sample="'+esc(s.file)+'" style="text-align:left;color:inherit;flex:1"><b>'+esc(s.title)+'</b><small>'+esc(s.description)+'</small></button><a href="/samples/'+esc(s.file)+'" target="_blank" aria-label="Open '+esc(s.title)+' PDF">PDF â†—</a></div>').join("");
+  $("samples").innerHTML=list.map(s=>'<div class="sample" data-name="'+esc(s.file)+'"><button class="linkbutton" data-sample="'+esc(s.file)+'" style="text-align:left;color:inherit;flex:1"><b>'+esc(s.title)+'</b><small>'+esc(s.description)+'</small></button><a href="/samples/'+esc(s.file)+'" target="_blank" aria-label="Open '+esc(s.title)+' PDF">PDF ↗</a></div>').join("");
   if (!file && !selected && !busy && list.length) choose(list[0].file);
   document.querySelectorAll("[data-sample]").forEach(b=>b.onclick=()=>choose(b.dataset.sample));
 });
